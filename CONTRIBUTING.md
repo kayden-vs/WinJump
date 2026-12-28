@@ -24,6 +24,7 @@ Outputs are `dist\WinJump-windows-x64.zip` and `dist\SHA256SUMS.txt`. Extract in
 | `src/native/Launcher.cpp` | Starts the packaged interpreter with the script and `--show` |
 | `src/native/JumpCore.cpp` | Catalog, scoring, math, clipboard history and process metrics |
 | `src/native/JumpEdge.cpp`, `Frost.cpp`, `icons.inc` | Cached contours, compositor blur and background icon lookups |
+| `src/native/Typography.cpp` | DirectWrite text rendering, private Inter fonts and native edit integration |
 | `tools/package.py` | Runtime verification, clean staging and portable ZIP |
 | `tests/release.py` | Integrity, layout, script and keyboard checks in a fresh directory |
 

@@ -14,6 +14,7 @@ set "NATIVE=..\src\native"
 set "FLAGS=/nologo /EHsc /std:c++20 /utf-8 /O2 /MT /bigobj /permissive- /guard:cf"
 cl %FLAGS% /LD %NATIVE%\JumpCore.cpp /link /out:JumpCore.dll windowsapp.lib shell32.lib ole32.lib uuid.lib || exit /b 1
 cl %FLAGS% /LD %NATIVE%\JumpEdge.cpp %NATIVE%\Frost.cpp /link /out:JumpEdge.dll user32.lib gdi32.lib shell32.lib ole32.lib || exit /b 1
+cl %FLAGS% /LD %NATIVE%\Typography.cpp /link /out:JumpType.dll || exit /b 1
 rc /nologo /i ..\assets /fo WinJump.res %NATIVE%\WinJump.rc || exit /b 1
 cl %FLAGS% %NATIVE%\Launcher.cpp WinJump.res /link /subsystem:windows /out:WinJump.exe user32.lib || exit /b 1
 popd

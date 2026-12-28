@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1
+
+- Draw results, headings and the search prompt with DirectWrite and grayscale antialiasing at the display scale.
+- Align the query with the native Windows caret. Preserve native rendering for selection, IME input, complex text and horizontally scrolled queries.
+- Add checks for DirectWrite initialization, word deletion and selected text.
+
 ## 1.0.0
 
 First public release for Windows 11 x64.

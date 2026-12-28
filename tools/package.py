@@ -40,7 +40,7 @@ def assemble(folder):
         shutil.copyfile(ROOT / "src" / name, app / name)
     for name in ("Inter-Regular.ttf", "Inter-Medium.ttf", "InterDisplay-Medium.ttf", "Inter-OFL.txt"):
         shutil.copyfile(ROOT / "assets/fonts" / name, app / name)
-    for name in ("JumpCore.dll", "JumpEdge.dll"):
+    for name in ("JumpCore.dll", "JumpEdge.dll", "JumpType.dll"):
         shutil.copyfile(BUILD / name, app / name)
     shutil.copyfile(BUILD / "WinJump.exe", folder / "WinJump.exe")
     for name in ("LICENSE", "THIRD_PARTY.md", "START-HERE.txt"):

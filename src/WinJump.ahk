@@ -428,6 +428,7 @@ MakePanel() {
     OnMessage(0x805A,FlushWheel)
     ; A single-line Win32 edit receives Ctrl+Backspace as WM_CHAR (DEL).
     OnMessage(0x102,SearchWordBackspace)
+    InitTypography()
     panel.Show("Hide w666 h58")
     InitMaterial()
     SizeSpot(58,true)
@@ -491,6 +492,8 @@ MakeFont(key,size,weight,face:="Inter") {
 }
 EndPaintResources(*) {
     global ux,fonts,artwork
+    if ux.HasOwnProp("closeType") && ux.closeType
+        DllCall(ux.closeType)
     DllCall("gdi32\DeleteDC","Ptr",ux.scratch)
     for key,h in artwork
         DllCall("gdi32\DeleteObject","Ptr",h)
@@ -527,10 +530,36 @@ Box(x,y,w,h,r,rgb,endRGB:=-1) {
         DllCall("gdiplus\GdipFillRectangleI","Ptr",ux.g,"Ptr",brush,"Int",x,"Int",y,"Int",w,"Int",h)
     DllCall("gdiplus\GdipDeleteBrush","Ptr",brush)
 }
+InitTypography() {
+    global ux,headers,hintLabel,emptyLabel,searchBox
+    ux.inkType := 0
+    libType := DllCall("LoadLibraryW","Str",A_ScriptDir "\JumpType.dll","Ptr")
+    if !libType
+        return
+    init := DllCall("GetProcAddress","Ptr",libType,"AStr","InitType","Ptr")
+    if !init
+        return
+    status := DllCall(init,"Str",A_ScriptDir,"Int",A_ScreenDPI,"Int")
+    if status!=1
+        return
+    ux.inkType := DllCall("GetProcAddress","Ptr",libType,"AStr","InkType","Ptr")
+    labelType := DllCall("GetProcAddress","Ptr",libType,"AStr","LabelType","Ptr")
+    ux.closeType := DllCall("GetProcAddress","Ptr",libType,"AStr","CloseType","Ptr")
+    for hdr in headers {
+        DllCall(labelType,"Ptr",hdr.title.Hwnd,"Int",3)
+        DllCall(labelType,"Ptr",hdr.more.Hwnd,"Int",4)
+    }
+    DllCall(labelType,"Ptr",hintLabel.Hwnd,"Int",5)
+    DllCall(labelType,"Ptr",emptyLabel.Hwnd,"Int",6)
+    DllCall(labelType,"Ptr",searchBox.Hwnd,"Int",7)
+}
 Ink(txt,face,color,x,y,w,h,align:=0) {
     global ux,fonts
     static rect := Buffer(16)
     NumPut("Int",DP(x),"Int",DP(y),"Int",DP(x+w),"Int",DP(y+h),rect)
+    role := face="row"?0:face="meta"?1:face="text"?2:-1
+    if role>=0 && ux.inkType && DllCall(ux.inkType,"Ptr",ux.dc,"Str",txt,"Int",role,"Ptr",rect,"Int",align,"UInt",color,"Int")
+        return
     DllCall("gdi32\SelectObject","Ptr",ux.dc,"Ptr",fonts[face],"Ptr")
     DllCall("gdi32\SetTextColor","Ptr",ux.dc,"UInt",Bgr(color))
     DllCall("user32\DrawTextW","Ptr",ux.dc,"Str",txt,"Int",-1,"Ptr",rect,"UInt",0x8824|align)
@@ -1069,6 +1098,19 @@ GoBack(*) {
 
 CheckTools() {
     global entries, results, cursor, searchBox, first, panel, lib
+    if !ux.inkType
+        throw Error("DirectWrite initialization failed")
+    ChangeTab(1,true)
+    searchBox.Value := "hello world"
+    SendMessage(0xB1,11,11,searchBox)
+    SearchWordBackspace(0x7F,0,0,searchBox.Hwnd)
+    if searchBox.Value!="hello "
+        throw Error("Word deletion failed")
+    SendMessage(0xB1,1,4,searchBox)
+    SearchWordBackspace(0x7F,0,0,searchBox.Hwnd)
+    if searchBox.Value!="ho "
+        throw Error("Selection deletion failed")
+    searchBox.Value := ""
     n := DesktopCall("GetDesktopCount")
     if lib && n < 1
         throw Error("Virtual desktop check failed")

@@ -1,8 +1,8 @@
 #include <windows.h>
 1 ICON "WinJump.ico"
 1 VERSIONINFO
-FILEVERSION 1,0,0,0
-PRODUCTVERSION 1,0,0,0
+FILEVERSION 1,0,1,0
+PRODUCTVERSION 1,0,1,0
 FILETYPE VFT_APP
 BEGIN
  BLOCK "StringFileInfo"
@@ -11,8 +11,8 @@ BEGIN
   BEGIN
    VALUE "FileDescription", "WinJump launcher"
    VALUE "ProductName", "WinJump"
-   VALUE "FileVersion", "1.0.0"
-   VALUE "ProductVersion", "1.0.0"
+   VALUE "FileVersion", "1.0.1"
+   VALUE "ProductVersion", "1.0.1"
    VALUE "OriginalFilename", "WinJump.exe"
   END
  END
