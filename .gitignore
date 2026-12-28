@@ -1,0 +1,15 @@
+/build/
+/dist/
+/.cache/
+*.pdb
+*.obj
+*.exp
+*.dll
+*.exe
+*.zip
+*.log
+*.tsv
+__pycache__/
+.vs/
+Thumbs.db
+.DS_Store

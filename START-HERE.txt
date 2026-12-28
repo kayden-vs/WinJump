@@ -1,0 +1,21 @@
+WinJump 1.0.0  /  Windows 11 x64
+
+Keep this entire folder together. Open WinJump.exe.
+Type the name of an app, or try 2450 * 1.18 and press Enter to copy 2891.
+
+Ctrl + Alt + Space    Open or hide search
+Down                  Reveal suggestions
+Tab / Shift + Tab     Change views
+Ctrl + Alt + P        Local ports
+Ctrl + P              Pin a result
+Ctrl + Enter          More actions
+Escape                Go back or close
+
+Right-click the magnifying glass in the notification area to change shortcuts,
+start with Windows, reload settings or exit. Startup is optional.
+
+To remove WinJump, uncheck Start with Windows, exit, and delete this folder.
+Local pins and usage counts live in %LOCALAPPDATA%\WinJump\usage.tsv.
+
+Guide and updates   https://github.com/kayden-vs/WinJump
+Report a bug        https://github.com/kayden-vs/WinJump/issues
