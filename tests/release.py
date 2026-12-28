@@ -21,9 +21,11 @@ with tempfile.TemporaryDirectory(prefix="WinJump test ") as tmp:
     folder = Path(tmp) / "WinJump"
     app = folder / "app"
     assert (folder / "WinJump.exe").is_file()
-    for item in ("WinJump.ahk", "WinJumpGuard.ahk", "settings.ini"):
+    for item in ("WinJump.ahk", "WinJumpGuard.ahk", "settings.ini", "web-aliases.default.txt"):
         assert (app / item).read_bytes() == (root / "src" / item).read_bytes()
     assert not (app / "VirtualDesktopAccessor.dll").exists()
+    assert not (app / "web-aliases.txt").exists()
+    assert subprocess.run([app / "WinJumpZen.exe", "file:///invalid"], timeout=5).returncode == 2
     env = dict(os.environ, LOCALAPPDATA=str(folder / "profile"))
     for mode in ("--check", "--check-keys"):
         p = subprocess.run([app / "AutoHotkey64.exe", "/ErrorStdOut=UTF-8", app / "WinJump.ahk", mode],
@@ -31,4 +33,5 @@ with tempfile.TemporaryDirectory(prefix="WinJump test ") as tmp:
         print(p.stdout, p.stderr)
         assert p.returncode == 0 and ("PASS" if mode == "--check" else "registered") in p.stdout
     assert not (folder / "profile/WinJump/usage.tsv").exists()
+    assert not (folder / "profile/WinJump/web-aliases.txt").exists()
 print("Release checks passed")

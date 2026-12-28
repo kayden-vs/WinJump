@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Add editable website shortcuts, pinning and exact matches in Search and Actions.
+- Reuse matching Zen tabs and open new tabs in full Zen windows. Fall back to the default browser when Zen is unavailable.
+
 ## 1.0.1
 
 - Draw results, headings and the search prompt with DirectWrite and grayscale antialiasing at the display scale.

@@ -1,0 +1,6 @@
+gh = https://github.com/
+gh pr = https://github.com/pulls/inbox
+gh issues = https://github.com/issues
+yt = https://www.youtube.com/
+mdn = https://developer.mozilla.org/
+so = https://stackoverflow.com/

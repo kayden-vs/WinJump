@@ -30,6 +30,21 @@ WinJump targets Windows 11 on x64. Extract the entire archive into a folder you 
 
 Hover over the top bar for view buttons and close. Click the magnifier to return to Search. The mouse wheel moves through results. **Show More** advances the list.
 
+## Website shortcuts
+
+Search for **aliases** or choose **Edit website aliases** from the tray. Add one shortcut per line, then press **Ctrl + S** to save. Delete a line to remove a shortcut. **Esc** cancels your edits.
+
+```text
+work = https://example.com/
+local api = http://localhost:3000/docs
+```
+
+The defaults are `gh`, `gh pr`, `gh issues`, `yt`, `mdn` and `so`. Exact shortcuts take priority in Search and Actions. **Ctrl + P** pins a shortcut. **Ctrl + Enter** offers URL copying and editing.
+
+With Zen installed at `C:\Program Files\Zen Browser\zen.exe`, WinJump uses Windows UI Automation and Zen’s tab search when you launch a shortcut. It checks the active URL and looks for an exact match including the path, query and fragment. If Zen does not show a match, WinJump opens a new tab. If it cannot use a full window, it requests a new full Zen window. Other installs use the default browser without tab matching.
+
+Saved shortcuts live in `%LOCALAPPDATA%\WinJump\web-aliases.txt`. Avoid secrets in URLs. To restore the defaults, exit WinJump, remove that file and reopen the app.
+
 ## Settings
 
 Right-click the tray icon and choose **Edit settings**. This opens `app\settings.ini`. Save it and select **Reload settings** in the tray. If a shortcut is already taken, change it here. Example for **Alt + Space** and the default ports shortcut:

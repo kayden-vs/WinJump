@@ -48,6 +48,10 @@ Press **Down** on an empty search to see suggestions. **Ctrl + P** pins a favori
 | Press **Ctrl + 4** | Filter text from Windows clipboard history. |
 | Type `restart` | Bring up a confirmation before restarting. |
 
+### Jump back to a tab
+
+On `main`, type **gh pr** for your GitHub pull request inbox or **yt** for YouTube. WinJump asks Zen to switch to an open tab with the same URL before opening another. Type **aliases** to [edit your shortcuts](docs/guide.md#website-shortcuts). This feature is pending the next release.
+
 ### One less trip to Calculator
 
 Type an expression and press **Enter** to copy the answer.

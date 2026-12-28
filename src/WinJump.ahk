@@ -1,4 +1,4 @@
-#Requires AutoHotkey v2.0
+﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
 #Warn All, StdOut
 SetWorkingDir(A_ScriptDir)
@@ -35,6 +35,10 @@ if !coreHandle
 DllCall(core "\Index","Int",0)
 global usage,changed
 global favFile := EnvGet("LOCALAPPDATA") "\WinJump\usage.tsv"
+global sites := Map(), siteGui := 0, siteText := 0, siteStatus := 0
+global siteFile := RegExReplace(favFile,"usage\.tsv$","web-aliases.txt")
+global siteSettings := Quick("Website aliases","Edit website shortcuts",EditSites,"aliases add alias edit websites shortcuts bookmarks")
+LoadSites()
 LoadUsage()
 OnExit(FlushUsage)
 OnError(ReportError)
@@ -50,6 +54,7 @@ A_TrayMenu.Delete()
 A_TrayMenu.Add("Open WinJump", (*) => OpenJump(1))
 A_TrayMenu.Add("Local ports", (*) => OpenJump(2))
 A_TrayMenu.Add("Quick actions", (*) => OpenJump(3))
+A_TrayMenu.Add("Edit website aliases", (*) => EditSites())
 A_TrayMenu.Add()
 A_TrayMenu.Add("Start with Windows", ToggleStartup)
 if FileExist(startupLink)
@@ -339,8 +344,12 @@ Launch(path) {
     Run(path)
 }
 ActionEntries() {
+    global sites,siteSettings
     global origin, zed
     list := []
+    list.Push(siteSettings)
+    for key,site in sites
+        list.Push(site)
     if origin && WinExist(origin) && WinGetClass(origin) = "CabinetWClass" {
         if FileExist(zed)
             list.Push({title:"Open this folder in Zed",detail:"Ctrl + Alt + Z",run:FolderAction.Bind("zed",origin)})
@@ -577,6 +586,8 @@ Tile(item) {
         if item.detail="Tile window"
             return [0xE737,blue]
     }
+    if item.HasOwnProp("site") || item.title="Website aliases"
+        return [0xE774,blue]
     if item.title="Projects"
         return [0xE8B7,violet]
     if section=4 && !submenu
@@ -727,7 +738,7 @@ DrawRow(idx,width,height) {
         Ink(bits[2],"text",fg,220,0,272,h)
         Ink(it.detail,"meta",muted,500,0,118,h,2)
     } else {
-        showDetail := (section!=1 || it.HasOwnProp("path") || it.HasOwnProp("win")) && detail!="Open app" && detail!="Copy text"
+        showDetail := (section!=1 || it.HasOwnProp("site") || it.HasOwnProp("path") || it.HasOwnProp("win")) && detail!="Open app" && detail!="Copy text"
         Ink(title,"text",fg,33,0,showDetail?380:565,h)
         if showDetail
             Ink(detail,"meta",muted,420,0,182,h,2)
@@ -768,7 +779,11 @@ DrawPart(wp,lp,msg,hwnd) {
 }
 
 NavigateSearch(vk, lp, msg, hwnd) {
-    global shown, searchBox, visibleCount
+    global shown, searchBox, visibleCount, siteText
+    if siteText && hwnd=siteText.Hwnd && vk=0x53 && GetKeyState("Control") {
+        SaveSites()
+        return 0
+    }
     if !shown || hwnd != searchBox.Hwnd
         return
     switch vk {
@@ -914,7 +929,7 @@ FilterRows(draw:=true,*) {
         PrepareWindows()
     results := q="" ? (section=1 && !submenu ? homeOnly : entries) : FindMatches(q,entries,packed,section=1&&!submenu)
     if q!="" && (section=1 || section=3) && !submenu
-        results := Rank(results,q)
+        results := PrioritizeSite(Rank(results,q),q)
     if draw
         Paint()
 }
@@ -1133,6 +1148,23 @@ CheckTools() {
     StepBy(1)
     if cursor != 1 || first != 1
         throw Error("Scroll failed")
+    for scope in [1,3] {
+        ChangeTab(scope)
+        searchBox.Value := "GH   pr"
+        FilterRows()
+        if !results.Length || results[1].site!="https://github.com/pulls/inbox"
+            throw Error("Alias ranking failed")
+        searchBox.Value := "aliases"
+        FilterRows()
+        if results[1]!=siteSettings
+            throw Error("Alias editor missing")
+    }
+    for invalid in ["bad = file:///a","aliases = https://example.org","foo = https://a" Chr(10) "FOO = https://b"] {
+        try ParseSites(invalid)
+        catch Error
+            continue
+        throw Error("Invalid alias accepted")
+    }
     searchBox.Value := "copy uuid"
     FilterRows()
     if results.Length != 1 || StrLen(NewUUID()) != 36
@@ -1286,6 +1318,11 @@ ExtraActions(it) {
     if it.HasOwnProp("fid") {
         list[1] := it
         list.InsertAt(2,{title:(it.HasOwnProp("star") && it.star) ? "Unpin from Search" : "Pin to Search",detail:"Ctrl + P",toggle:it})
+    }
+    if it.HasOwnProp("site") {
+        list.Push(Quick("Copy URL",it.site,CopyText.Bind(it.site)))
+        list.Push(Quick("Edit website aliases","Shortcuts",EditSites.Bind(it.title)))
+        return list
     }
     if it.HasOwnProp("path") && !InStr(it.path,"shell:AppsFolder\") {
         list.Push(Quick("Show in Explorer","Location",Reveal.Bind(it.path)))
@@ -1671,6 +1708,8 @@ MoreItems(*) {
     searchBox.Focus()
 }
 Classify(it) {
+    if it.HasOwnProp("site")
+        return "Websites"
     if it.HasOwnProp("kind") {
         switch it.kind {
             case "D": return "Folders"
@@ -1874,4 +1913,155 @@ DrawScope(piece,h) {
         Box(2,3,32,32,10,over?0x525460:0x434551)
     glyph := i? [0,0xE774,0xE945,0xE77F,0xE9D9][i]:0xE711
     Ink(Chr(glyph),i?"scope":"close",over||section=i?0xFFFFFF:0xCDD0DA,0,0,36,38,1)
+}
+
+
+; Website shortcuts are local data, separate from the usage log.
+SiteKey(name) {
+    return StrLower(Trim(RegExReplace(name,"\h+"," ")))
+}
+
+ParseSites(raw) {
+    byName := Map()
+    loop parse raw, Chr(10), Chr(13) {
+        line := Trim(A_LoopField)
+        if line=""
+            continue
+        pos := InStr(line,"=")
+        key := pos ? SiteKey(SubStr(line,1,pos-1)) : ""
+        url := Trim(SubStr(line,pos+1))
+        if !key || StrLen(key)>64 || RegExMatch(key,"[\x00-\x1f\x7f]") || key="aliases"
+            throw Error("Line " A_Index " needs a name of 1–64 characters. The name 'aliases' is reserved.")
+        if byName.Has(key)
+            throw Error("Line " A_Index " repeats the shortcut '" key "'. Choose another name.")
+        if StrLen(url)>2048 || !RegExMatch(url,'^https?://([A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?|\[[a-fA-F0-9:]+\])(?::([0-9]{1,5}))?(?:[/?#][^\s\x00-\x1f\x7f"\\<>]*)?\z',&parts)
+            throw Error("Line " A_Index " needs a full http:// or https:// address without spaces.")
+        if InStr(parts[1],"..") || (parts[2]!="" && (Integer(parts[2])>65535 || Integer(parts[2])=0))
+            throw Error("Check the hostname or port on line " A_Index ".")
+        byName[key] := {title:key, site:url, detail:url, alias:parts[1], fid:"action:web:" key, run:OpenSite.Bind(url)}
+    }
+    return byName
+}
+
+SiteSource() {
+    global siteFile,testing
+    return !testing && FileExist(siteFile) ? siteFile : A_ScriptDir "\web-aliases.default.txt"
+}
+
+LoadSites() {
+    global siteFile,sites
+    if FileExist(SiteSource()) {
+        try sites := ParseSites(FileRead(SiteSource(),"UTF-8"))
+        catch Error as err
+            Notice("Type aliases in WinJump to fix your shortcuts. " err.Message)
+    }
+}
+
+PrioritizeSite(rows,q) {
+    global sites,siteSettings
+    key := SiteKey(q)
+    if !sites.Has(key) && key!="aliases"
+        return rows
+    top := key="aliases" ? siteSettings : sites[key]
+    for i,it in rows {
+        if it=top {
+            rows.RemoveAt(i)
+            break
+        }
+    }
+    rows.InsertAt(1,top)
+    return rows
+}
+
+OpenSite(url) {
+    if !FileExist("C:\Program Files\Zen Browser\zen.exe") {
+        Run(url)
+        return
+    }
+    helper := A_ScriptDir "\WinJumpZen.exe"
+    Run('"' helper '" "' url '"',,,&pid)
+    DllCall("AllowSetForegroundWindow","UInt",pid)
+}
+
+EditSites(key:="",*) {
+    global siteGui,siteText,siteFile,siteStatus,shown
+    if shown
+        Dismiss()
+    if siteGui {
+        WinActivate(siteGui.Hwnd)
+        return
+    }
+    raw := FileRead(SiteSource(),"UTF-8")
+    g := Gui("-MaximizeBox -MinimizeBox","Website aliases  ·  WinJump")
+    g.BackColor := "20212B"
+    g.SetFont("s15 cFFFFFF","Inter Medium")
+    g.AddText("x22 y18 w580 h31","Website aliases")
+    g.SetFont("s10 cD5D9E4","Inter")
+    g.AddText("x22 y56 w585 h26","One per line, like  work = https://example.com/    ·    Remove a line to delete it.")
+    g.SetFont("s11 cFFFFFF","Consolas")
+    siteText := g.AddEdit("x22 y87 w590 h326 -Wrap +HScroll +WantReturn Limit1048576 Background303240",raw)
+    g.SetFont("s10 cD5D9E4","Inter")
+    siteStatus := g.AddText("x22 y425 w590 h38","Press Ctrl + S to save. Your changes take effect immediately.")
+    g.AddButton("x402 y468 w98 h32","Cancel").OnEvent("Click",CloseSites)
+    g.AddButton("x510 y468 w102 h32","Save").OnEvent("Click",SaveSites)
+    g.OnEvent("Close",CloseSites)
+    g.OnEvent("Escape",CloseSites)
+    DllCall("dwmapi\DwmSetWindowAttribute","Ptr",g.Hwnd,"UInt",20,"Int*",1,"UInt",4)
+    siteGui := g
+    g.Show("w634 h520")
+    siteText.Focus()
+    row := 0
+    if key!="" {
+        loop parse raw, Chr(10), Chr(13) {
+            if SiteKey(StrSplit(A_LoopField,"=")[1])=key {
+                row := A_Index
+                break
+            }
+        }
+    }
+    if row {
+        start := SendMessage(0xBB,row-1,0,siteText)
+        SendMessage(0xB1,start,start+SendMessage(0xC1,start,0,siteText),siteText)
+    } else
+        SendMessage(0xB1,0x7FFFFFFF,0x7FFFFFFF,siteText)
+    SendMessage(0xB7,0,0,siteText)
+}
+
+CloseSites(*) {
+    global siteGui,siteText,siteStatus
+    if siteGui
+        siteGui.Destroy()
+    siteGui := 0, siteText := 0, siteStatus := 0
+}
+
+SaveSites(*) {
+    global siteText,siteFile,sites,siteStatus,shown,submenu
+    raw := siteText.Value
+    temp := siteFile "." ProcessExist() ".tmp"
+    try {
+        updated := ParseSites(raw)
+        SplitPath(siteFile,,&folder)
+        DirCreate(folder)
+        f := FileOpen(temp,"w","UTF-8-RAW")
+        try {
+            if f.Write(raw)!=StrPut(raw,"UTF-8")-1
+                throw Error("Could not write the full list.")
+        } finally
+            f.Close()
+        FileMove(temp,siteFile,1)
+    } catch Error as err {
+        try FileDelete(temp)
+        siteStatus.Opt("cFFA89F")
+        siteStatus.Text := err.Message
+        siteText.Focus()
+        return
+    }
+    sites := updated
+    CloseSites()
+    if shown {
+        if submenu
+            GoBack()
+        Refresh(false)
+    }
+    Notice("Saved " sites.Count " website shortcuts")
 }

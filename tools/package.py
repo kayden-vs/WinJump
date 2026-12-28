@@ -36,11 +36,11 @@ def assemble(folder):
     with runtime() as bundle:
         (app / "AutoHotkey64.exe").write_bytes(bundle.read("AutoHotkey64.exe"))
         (app / "AutoHotkey-license.txt").write_bytes(bundle.read("license.txt"))
-    for name in ("WinJump.ahk", "WinJumpGuard.ahk", "settings.ini"):
+    for name in ("WinJump.ahk", "WinJumpGuard.ahk", "settings.ini", "web-aliases.default.txt"):
         shutil.copyfile(ROOT / "src" / name, app / name)
     for name in ("Inter-Regular.ttf", "Inter-Medium.ttf", "InterDisplay-Medium.ttf", "Inter-OFL.txt"):
         shutil.copyfile(ROOT / "assets/fonts" / name, app / name)
-    for name in ("JumpCore.dll", "JumpEdge.dll", "JumpType.dll"):
+    for name in ("JumpCore.dll", "JumpEdge.dll", "JumpType.dll", "WinJumpZen.exe"):
         shutil.copyfile(BUILD / name, app / name)
     shutil.copyfile(BUILD / "WinJump.exe", folder / "WinJump.exe")
     for name in ("LICENSE", "THIRD_PARTY.md", "START-HERE.txt"):
