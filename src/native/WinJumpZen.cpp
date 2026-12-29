@@ -153,6 +153,32 @@ bool press(HWND h,WORD vk) {
     return k.send(h);
 }
 
+// A queued keystroke is not an acknowledgement from Zen. A floating
+// bar can swallow Enter during a transition. Retry only the same pending
+// action, once, and stop immediately on user input or a change of focus.
+bool submit(IUIAutomation* ui, HWND h, DWORD pid, Element input,
+            const wstring& expected, const wstring& row = {}) {
+    if(expected.empty() || readBar(input)!=expected || !press(h,VK_RETURN)) return false;
+    LASTINPUTINFO stamp{sizeof(LASTINPUTINFO)};
+    if(!GetLastInputInfo(&stamp)) return true;
+    for(int delay : {55,155}) {
+        Sleep(delay);
+        if(!ready(h) || readBar(input)!=expected) return true;
+        Element focused;
+        if(FAILED(ui->GetFocusedElement(&focused)) || !focused) return true;
+        if(row.empty()) {
+            BOOL same=FALSE;
+            if(FAILED(ui->CompareElements(input.Get(),focused.Get(),&same)) || !same ||
+               !address(ui,h,pid)) return true;
+        } else if(id(focused.Get())!=row ||
+                  !child(ui,barRoot(ui,input).Get(),L"urlbar-label-switchtab")) return true;
+        LASTINPUTINFO now{sizeof(LASTINPUTINFO)};
+        if(!GetLastInputInfo(&now) || now.dwTime!=stamp.dwTime) return true;
+    }
+    press(h,VK_RETURN);
+    return true;
+}
+
 Element focusBar(IUIAutomation* ui,HWND h,DWORD pid,WORD vk) {
     Keys k;k.ctrl(vk);
     if (!k.send(h)) return {};
@@ -230,8 +256,9 @@ bool reuse(IUIAutomation* ui,HWND h,DWORD pid,const wstring& url) {
                 continue;
             Element focused;
             ui->GetFocusedElement(&focused);
-            if(id(focused.Get())==row && ready(h) && canonical(readBar(input))==target)
-                return press(h,VK_RETURN);
+            auto selected=readBar(input);
+            if(id(focused.Get())==row && ready(h) && canonical(selected)==target)
+                return submit(ui,h,pid,input,selected,row);
         }
     }
     // Reset tab search before starting a normal new tab.
@@ -252,17 +279,31 @@ bool openTab(IUIAutomation* ui, HWND h, DWORD pid, const wstring& url) {
     if (!ready(h) || IsIconic(h) || !full(ui,h)) return false;
     if(reuse(ui,h,pid,url)) return true;
     auto input=focusBar(ui,h,pid,'T');
-    auto root=barRoot(ui,input);
-    if (!root || child(ui,root.Get(),L"urlbar-search-mode-indicator") || !writeBar(h,input,url)) return false;
+    if (!input) return false;
+    // Reacquire the live control if Zen replaces it between focus and write.
+    // Never issue another Ctrl+T here, or type into a different field.
+    int writes=0, nextWrite=0;
     for(int i=0;i<25 && ready(h);++i) {
+        input=address(ui,h,pid);
+        auto root=barRoot(ui,input);
+        if(root && !child(ui,root.Get(),L"urlbar-search-mode-indicator")) {
+            auto value=readBar(input);
+            if(value==url) {
+                if(submit(ui,h,pid,input,url)) return true;
+            } else if(!value.empty()) {
+                return false;
+            } else if(writes<2 && i>=nextWrite) {
+                writeBar(h,input,url);
+                ++writes;
+                nextWrite=i+5;
+            }
+        }
         Sleep(10);
-        if (readBar(address(ui,h,pid))==url && !child(ui,root.Get(),L"urlbar-search-mode-indicator"))
-            return press(h,VK_RETURN);
     }
     return false;
 }
 
-bool route(const wstring& url) {
+bool route(const wstring& url, bool& foundWindow) {
     ComPtr<IUIAutomation> ui;
     if (FAILED(CoCreateInstance(CLSID_CUIAutomation,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&ui)))) return false;
     for (int pass=0;pass<3;pass++) {
@@ -271,7 +312,10 @@ bool route(const wstring& url) {
             DWORD pid=0;
             if (!isZen(h,pid)) continue;
             found=true;
-            if (full(ui.Get(),h)) return url==L"--check" || openTab(ui.Get(),h,pid,url);
+            if (full(ui.Get(),h)) {
+                foundWindow=true;
+                return url==L"--check" || openTab(ui.Get(),h,pid,url);
+            }
         }
         if (!found) break;
         Sleep(50);
@@ -293,9 +337,9 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR,int) {
     // Serialize simultaneous launches to let Zen register the first tab before another lookup.
     HANDLE lock=CreateMutexW(nullptr,FALSE,L"Local\\WinJump.Zen.NewTab");
     bool busy=!check && lock && WaitForSingleObject(lock,2500)==WAIT_TIMEOUT;
-    bool ok=false;
+    bool ok=false, foundWindow=false;
     if (!busy && SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED))) {
-        ok=route(url);
+        ok=route(url,foundWindow);
         CoUninitialize();
     }
     if (lock) {
@@ -304,6 +348,8 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR,int) {
     }
     if (ok) return 0;
     if (check) return 1;
+    // A busy helper or transient input failure does not mean Zen is closed.
+    if (foundWindow || busy) return 4;
     wstring cmd=L"--new-window \""+url+L"\"";
     if (INT_PTR(ShellExecuteW(nullptr,L"open",zen,cmd.c_str(),nullptr,SW_SHOWNORMAL))<=32) {
         MessageBoxW(nullptr,L"Could not start Zen Browser.",L"WinJump",MB_ICONERROR);

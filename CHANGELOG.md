@@ -4,6 +4,7 @@
 
 - Add editable website shortcuts, pinning and exact matches in Search and Actions.
 - Reuse matching Zen tabs and open new tabs in full Zen windows. Fall back to the default browser when Zen is unavailable.
+- Retry missed submissions during Zen Glance transitions and avoid opening an extra window when the address bar is temporarily unavailable.
 
 ## 1.0.1
 

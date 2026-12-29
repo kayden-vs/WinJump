@@ -41,7 +41,7 @@ local api = http://localhost:3000/docs
 
 The defaults are `gh`, `gh pr`, `gh issues`, `yt`, `mdn` and `so`. Exact shortcuts take priority in Search and Actions. **Ctrl + P** pins a shortcut. **Ctrl + Enter** offers URL copying and editing.
 
-With Zen installed at `C:\Program Files\Zen Browser\zen.exe`, WinJump uses Windows UI Automation and Zen’s tab search when you launch a shortcut. It checks the active URL and looks for an exact match including the path, query and fragment. If Zen does not show a match, WinJump opens a new tab. If it cannot use a full window, it requests a new full Zen window. Other installs use the default browser without tab matching.
+With Zen installed at `C:\Program Files\Zen Browser\zen.exe`, WinJump uses Windows UI Automation and Zen’s tab search when you launch a shortcut. It checks the active URL and looks for an exact match including the path, query and fragment. If Zen does not show a match, WinJump opens a new tab. If it finds no full Zen window, it requests one. During a Glance transition, WinJump retries Enter once if the same address or tab result is still focused and there has been no further input. If WinJump loses access to the address bar in a full window, it shows a brief retry message. Other installs use the default browser without tab matching.
 
 Saved shortcuts live in `%LOCALAPPDATA%\WinJump\web-aliases.txt`. Avoid secrets in URLs. To restore the defaults, exit WinJump, remove that file and reopen the app.
 

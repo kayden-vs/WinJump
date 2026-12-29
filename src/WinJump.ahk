@@ -1981,6 +1981,21 @@ OpenSite(url) {
     helper := A_ScriptDir "\WinJumpZen.exe"
     Run('"' helper '" "' url '"',,,&pid)
     DllCall("AllowSetForegroundWindow","UInt",pid)
+    ; Check only this launch, without blocking WinJump or saving any URLs.
+    h := DllCall("OpenProcess","UInt",0x1000,"Int",0,"UInt",pid,"Ptr")
+    if h
+        SetTimer(ZenStatus.Bind(h,8),-700)
+}
+
+ZenStatus(h,tries) {
+    code := 0
+    if DllCall("GetExitCodeProcess","Ptr",h,"UInt*",&code) && code=259 && tries>0 {
+        SetTimer(ZenStatus.Bind(h,tries-1),-500)
+        return
+    }
+    DllCall("CloseHandle","Ptr",h)
+    if code=4
+        Notice("Zen was busy. Try the shortcut again.")
 }
 
 EditSites(key:="",*) {
