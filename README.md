@@ -50,7 +50,7 @@ Press **Down** on an empty search to see suggestions. **Ctrl + P** pins a favori
 
 ### Jump back to a tab
 
-On `main`, type **gh pr** for your GitHub pull request inbox or **yt** for YouTube. WinJump asks Zen to switch to an open tab with the same URL before opening another. Type **aliases** to [edit your shortcuts](docs/guide.md#website-shortcuts). This feature is pending the next release.
+Type **gh pr** for your GitHub pull request inbox or **yt** for YouTube. WinJump asks Zen to switch to an open tab with the same URL before opening another. Type **aliases** to [edit your shortcuts](docs/guide.md#website-shortcuts).
 
 ### One less trip to Calculator
 

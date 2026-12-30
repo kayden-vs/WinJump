@@ -179,19 +179,56 @@ bool submit(IUIAutomation* ui, HWND h, DWORD pid, Element input,
     return true;
 }
 
-Element focusBar(IUIAutomation* ui,HWND h,DWORD pid,WORD vk) {
+// Zen may restore its last search in the new-tab popup. Accept that
+// placeholder only when the whole value is selected in the floating UI.
+// Never treat a normal location field or a partially typed query as empty.
+bool restoredSearch(IUIAutomation* ui, Element edit, Element root, const wstring& value) {
+    if(value.empty() || !root || child(ui,root.Get(),L"zen-copy-url-button") ||
+       child(ui,root.Get(),L"zen-site-data-icon-button")) return false;
+    ComPtr<IUIAutomationTextPattern> text;
+    ComPtr<IUIAutomationTextRangeArray> ranges;
+    ComPtr<IUIAutomationTextRange> selection;
+    int count=0;
+    if(FAILED(edit->GetCurrentPatternAs(UIA_TextPatternId,IID_PPV_ARGS(&text))) || !text ||
+       FAILED(text->GetSelection(&ranges)) || !ranges ||
+       FAILED(ranges->get_Length(&count)) || count!=1 ||
+       FAILED(ranges->GetElement(0,&selection)) || !selection) return false;
+    BSTR selected=nullptr;
+    selection->GetText(-1,&selected);
+    bool whole=selected && value==selected;
+    SysFreeString(selected);
+    return whole;
+}
+
+Element focusBar(IUIAutomation* ui,HWND h,DWORD pid,WORD vk,bool pendingPopup=false) {
     Keys k;k.ctrl(vk);
     if (!k.send(h)) return {};
+    LASTINPUTINFO stamp{sizeof(LASTINPUTINFO)};
+    if(pendingPopup && !GetLastInputInfo(&stamp)) return {};
     for(int i=0;i<40 && GetForegroundWindow()==h;++i) {
         // A just-completed tab switch can consume the first Ctrl+L.
         if (vk=='L' && i==11 && !address(ui,h,pid)) k.send(h);
         Sleep(12);
         auto edit=address(ui,h,pid);
-        if (!edit) continue;
+        if (!edit) {
+            // Ctrl+T toggles an existing new-tab popup closed. Reopen it
+            // only for a confirmed pending search that just lost focus.
+            if(pendingPopup && i==9 && ready(h)) {
+                LASTINPUTINFO now{sizeof(LASTINPUTINFO)};
+                if(!GetLastInputInfo(&now) || now.dwTime!=stamp.dwTime) return {};
+                if(!k.send(h)) return {};
+                pendingPopup=false;
+            }
+            continue;
+        }
         // Opening Zen's floating bar replaces its first accessibility node.
         auto root=barRoot(ui,edit);
-        if (!root || (vk=='T' && (child(ui,root.Get(),L"urlbar-search-mode-indicator") ||
-            !readBar(edit).empty()))) continue;
+        if(!root) continue;
+        if(vk=='T') {
+            if(child(ui,root.Get(),L"urlbar-search-mode-indicator")) continue;
+            auto value=readBar(edit);
+            if(!value.empty() && (pendingPopup || i<2 || !restoredSearch(ui,edit,root,value))) continue;
+        }
         if (id(edit.Get())==L"urlbar-input") return edit;
     }
     return {};
@@ -265,9 +302,20 @@ bool reuse(IUIAutomation* ui,HWND h,DWORD pid,const wstring& url) {
     press(h,VK_ESCAPE);
     Sleep(20);
     auto current=address(ui,h,pid);
-    if(current && child(ui,barRoot(ui,current).Get(),L"urlbar-search-mode-indicator")) {
-        press(h,VK_ESCAPE);
-        Sleep(20);
+    // Escape can leave the URL selected after removing only the Tabs filter.
+    // Close our search first. Ctrl+T can toggle a still-open popup closed.
+    if(current) {
+        auto root=barRoot(ui,current);
+        auto value=readBar(current);
+        if(child(ui,root.Get(),L"urlbar-search-mode-indicator") ||
+           (canonical(value)==target && restoredSearch(ui,current,root,value))) {
+            press(h,VK_ESCAPE);
+            for(int i=0;i<6;++i) {
+                Sleep(12);
+                auto edit=address(ui,h,pid);
+                if(!edit || canonical(readBar(edit))!=target) break;
+            }
+        }
     }
     return false;
 }
@@ -278,8 +326,14 @@ bool openTab(IUIAutomation* ui, HWND h, DWORD pid, const wstring& url) {
     for (int i=0;i<50 && (!ready(h)||IsIconic(h));++i) Sleep(10);
     if (!ready(h) || IsIconic(h) || !full(ui,h)) return false;
     if(reuse(ui,h,pid,url)) return true;
-    auto input=focusBar(ui,h,pid,'T');
+    auto prior=address(ui,h,pid);
+    auto popup=prior ? barRoot(ui,prior) : Element{};
+    bool pending=popup && !child(ui,popup.Get(),L"zen-copy-url-button") &&
+        !child(ui,popup.Get(),L"zen-site-data-icon-button") &&
+        (child(ui,popup.Get(),L"urlbar-search-mode-indicator") || canonical(readBar(prior))==canonical(url));
+    auto input=focusBar(ui,h,pid,'T',pending);
     if (!input) return false;
+    const auto restored=readBar(input);
     // Reacquire the live control if Zen replaces it between focus and write.
     // Never issue another Ctrl+T here, or type into a different field.
     int writes=0, nextWrite=0;
@@ -288,9 +342,9 @@ bool openTab(IUIAutomation* ui, HWND h, DWORD pid, const wstring& url) {
         auto root=barRoot(ui,input);
         if(root && !child(ui,root.Get(),L"urlbar-search-mode-indicator")) {
             auto value=readBar(input);
-            if(value==url) {
+            if(writes && value==url) {
                 if(submit(ui,h,pid,input,url)) return true;
-            } else if(!value.empty()) {
+            } else if(!value.empty() && (value!=restored || !restoredSearch(ui,input,root,value))) {
                 return false;
             } else if(writes<2 && i>=nextWrite) {
                 writeBar(h,input,url);

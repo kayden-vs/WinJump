@@ -1,4 +1,4 @@
-WinJump 1.0.1  /  Windows 11 x64
+WinJump 1.1.0  /  Windows 11 x64
 
 Keep this entire folder together. Open WinJump.exe.
 Type the name of an app, or try 2450 * 1.18 and press Enter to copy 2891.
